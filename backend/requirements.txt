@@ -1,0 +1,15 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+psycopg2-binary
+pydantic
+python-multipart
+PyMuPDF
+python-docx
+langchain
+langchain-core
+langchain-ollama
+langchain-openai
+langgraph
+supabase
+rich

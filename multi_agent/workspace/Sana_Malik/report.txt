@@ -1,0 +1,87 @@
+ATS RESULT — Sana Malik
+Overall: 5.64/10 | ATS: 56.4% | Moderate Match
+
+SCORE BREAKDOWN
+Skills: 6.25  Experience: 6.0  Projects: 4.0  Responsibilities: 5.0  Education: 8.0
+
+Strong: Python, LangChain, FastAPI, Git
+Partial: Docker, SQL
+Missing: FAISS, AWS
+
+CANDIDATE DASHBOARD
+High priority: FAISS, Docker, AWS, SQL
+Medium priority: Build multi-agent workflows using LangGraph, Work with vector databases for semantic search
+Topics to revise: Design and build retrieval-augmented generation pipelines, Deploy backend services with FastAPI
+Practice questions (17 total):
+  -- TECHNICAL --
+  [medium] How do you manage memory and avoid leaks in long-running Python services?
+  [medium] Explain the difference between multiprocessing and multithreading in Python and when you'd use each.
+  [medium] How does LangChain's chaining (LCEL) differ from manually calling an LLM in a loop?
+  [hard] How would you handle prompt versioning and testing in a LangChain-based production app?
+  [medium] How do you handle long-running LLM calls in a FastAPI endpoint without blocking the server?
+  [easy] Walk through how you'd resolve a merge conflict in a shared feature branch.
+  -- PROJECT --
+  [medium] Can you walk us through the process of developing the document Q&A system using LangChain and OpenAI embeddings for your client's internal knowledge base? What challenges did you face, and how did you overcome them?
+  [hard] You mentioned building and maintaining FastAPI microservices for model inference. Can you describe the architecture of one of these microservices and how you ensured its reliability and performance?
+  [medium] In your Sales Forecasting Model project, you used scikit-learn for regression. Can you explain the feature engineering process you used to prepare the data for the model? What metrics did you use to evaluate the model's performance, and how did you handle any overfitting issues?
+  -- GAP --
+  [hard] Given your experience with FastAPI microservices, how would you approach integrating a FAISS-based vector search system into one of your existing projects? What challenges do you anticipate, and how would you address them?
+  [medium] You have experience with SQL for data cleaning. How would you approach using Docker to containerize a data pipeline, and what benefits do you see in doing so?
+  [hard] AWS is a common platform for deploying machine learning models. Can you discuss a scenario where you would consider using AWS services, and how you would ensure the security and scalability of your model?
+  [medium] You have experience with SQL for data cleaning. Can you describe a situation where you had to optimize a SQL query for performance, and what techniques did you use?
+  -- BEHAVIORAL --
+  [medium] You have experience in both ML Engineering and Data Analysis. Can you give an example of a time when you had to switch between these roles on a project, and how did you manage the transition?
+  [medium] Describe a situation where you had to take ownership of a project and drive it to completion. What were the key challenges, and how did you address them?
+  [medium] Can you discuss a decision you made that significantly impacted a project's outcome? What factors did you consider, and how did you ensure the decision was well-received by your team?
+  [medium] You mentioned collaborating with the data team on feature engineering pipelines. Can you describe a specific instance where you had to work closely with a data scientist or engineer, and what was the outcome of that collaboration?
+
+INTERVIEWER DASHBOARD (15 total)
+  -- TECHNICAL --
+  Q: How do you manage memory and avoid leaks in long-running Python services?
+    Expect: garbage collection, references, profiling
+    Red flags: no awareness of GC, confuses memory leak with high usage
+  Q: Explain the difference between multiprocessing and multithreading in Python and when you'd use each.
+    Expect: GIL, CPU-bound vs I/O-bound, process pools
+    Red flags: unaware of the GIL, uses threading for CPU-bound work without justification
+  Q: How does LangChain's chaining (LCEL) differ from manually calling an LLM in a loop?
+    Expect: composability, runnables, streaming
+    Red flags: can't explain any benefit over raw API calls
+  Q: How would you handle prompt versioning and testing in a LangChain-based production app?
+    Expect: prompt templates, eval sets, regression testing
+    Red flags: no answer beyond 'just edit the prompt'
+  Q: How do you handle long-running LLM calls in a FastAPI endpoint without blocking the server?
+    Expect: async/await, background tasks, streaming responses
+    Red flags: no mention of async, would block the event loop
+  Q: Walk through how you'd resolve a merge conflict in a shared feature branch.
+    Expect: rebase vs merge, conflict markers, communication with team
+    Red flags: would just force-push over teammate's work
+  -- PROJECT --
+  Q: Can you walk us through the process of developing the internal knowledge chatbot using LangChain and OpenAI embeddings? What specific challenges did you face, and how did you overcome them?
+    Expect: LangChain, OpenAI embeddings, Q&A system development, Document understanding, Embedding-based similarity search
+    Red flags: Lack of detail on the implementation process, Overly simplistic explanation of complex concepts, No mention of challenges and solutions
+  Q: In your role as an ML Engineer, you mentioned developing a FastAPI microservice for model inference. Can you describe the architecture of this microservice and how it integrates with the Q&A system? What were the key considerations in designing this service?
+    Expect: FastAPI, microservices, model inference, API design, integration with Q&A system
+    Red flags: Lack of technical detail, Inconsistent terminology or concepts, No mention of integration challenges or solutions
+  Q: You mentioned working on feature engineering pipelines in Python. Can you provide an example of a feature you engineered for the sales forecasting model, and how did you validate its effectiveness?
+    Expect: feature engineering, sales forecasting, regression model, Python, validation techniques
+    Red flags: Lack of specific examples, Overly generic or vague responses, No mention of validation or testing
+  -- GAP --
+  Q: Given the requirement for working with vector databases and multi-agent workflows, can you discuss any experience you have with these technologies, even if not directly related to the internal knowledge chatbot project?
+    Expect: vector databases, multi-agent workflows, related technologies, experience in similar domains
+    Red flags: Lack of relevant experience, Inconsistent or vague responses, No mention of related skills or knowledge
+  Q: In your previous role as a Data Analyst, you mentioned automating data cleaning scripts in Python. Can you describe a specific instance where you had to handle missing or inconsistent data, and how did you address it?
+    Expect: data cleaning, Python, handling missing data, inconsistent data, automation
+    Red flags: Lack of detail on the process, Overly simplistic or generic examples, No mention of challenges or solutions
+  Q: Given the specific requirements of the job, such as working with LangGraph and agent orchestration, can you discuss any experience you have with these technologies, even if not directly related to the internal knowledge chatbot project?
+    Expect: LangGraph, agent orchestration, related technologies, experience in similar domains
+    Red flags: Lack of relevant experience, Inconsistent or vague responses, No mention of related skills or knowledge
+  -- BEHAVIORAL --
+  Q: Can you describe a situation where you had to collaborate with a data team on feature engineering pipelines? What was the context, and how did you contribute to the project's success?
+    Expect: collaboration, feature engineering, data team, project success, team dynamics
+    Red flags: Lack of specific examples, Overly generic or vague responses, No mention of contributions or outcomes
+  Q: You mentioned working on the sales forecasting model. Can you discuss a time when you had to make a significant change to the model, and how did you ensure that the change was effective?
+    Expect: model modification, change management, effectiveness, validation, decision-making
+    Red flags: Lack of detail on the change process, Overly simplistic or generic responses, No mention of validation or decision-making
+  Q: Can you provide an example of a time when you had to take ownership of a project or task, and how did you ensure its success? What were the key challenges, and how did you address them?
+    Expect: ownership, project management, task management, challenges, problem-solving
+    Red flags: Lack of specific examples, Overly generic or vague responses, No mention of challenges or solutions

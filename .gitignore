@@ -1,0 +1,45 @@
+# ---- environment / secrets ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ---- Python / backend ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+
+# ---- database ----
+*.db
+*.sqlite
+*.sqlite3
+backend/*.db
+
+# ---- uploaded / generated data (never commit real resumes) ----
+backend/uploads/
+backend/storage/
+multi_agent/workspace/*.pdf
+multi_agent/workspace/*.docx
+*.zip
+
+# ---- logs ----
+*.log
+
+# ---- OS ----
+.DS_Store
+Thumbs.db
+
+# ---- editor ----
+.vscode/
+.idea/
+
+# node_modules / next.js are already covered by frontend/.gitignore,
+# but ignore here too in case frontend is ever restructured
+node_modules/
+.next/
