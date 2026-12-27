@@ -230,6 +230,7 @@ system rather than default component styling.
 ### 4. Root-level
 | File | Role |
 |---|---|
+| `tests/` | Automatic tests (pytest) for scoring, resume parsing, the pipeline wiring, the CLI, and the API. |
 | `test_resume_processing.py` | Manual smoke script: runs one dummy resume through the pipeline and prints the score (uses the real LLM unless `TEST_MODE=1`). |
 | `multiagent_system/project.md` | Original project spec. Describes the plan, not everything in it was built. |
 
@@ -279,6 +280,16 @@ OPENROUTER_API_KEY=...
 OPENROUTER_MODEL=minimax/minimax-m3:free
 OPENROUTER_REVIEW_MODEL=...  # optional, defaults to OPENROUTER_MODEL
 ```
+
+### Automatic tests
+From the project root:
+```bash
+pip install -r backend/requirements-dev.txt
+python -m pytest
+```
+They take a few seconds, need no Ollama, and use a temporary database and
+uploads folder. The LLM is stubbed, so they check the code around it, not the
+quality of its answers.
 
 ### Quick smoke test without a real LLM
 ```bash
