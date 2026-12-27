@@ -8,7 +8,7 @@ from multi_agent.graph import build_graph
 from ..logging_setup import logger
 
 # Build the LangGraph application once (reuse across calls/requests)
-_app = build_graph()
+_app = build_graph(include_questions=False)
 
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
 

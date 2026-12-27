@@ -94,6 +94,8 @@ class InterviewQuestionOut(BaseModel):
 
 
 class InterviewQuestionSet(BaseModel):
+    status: str  # done | generating | failed | none
+    error: Optional[str] = None
     interviewer_questions: List[InterviewQuestionOut]
     candidate_questions: List[InterviewQuestionOut]
 

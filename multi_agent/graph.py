@@ -74,7 +74,10 @@ def route_after_review(s: ATSState) -> list[str]:
 
 
 # ---------- Build graph ----------
-def build_graph():
+def build_graph(include_questions: bool = True):
+    """include_questions=False stops after the reviewer: screening and scoring
+    only, without the slow prep/question branches (the web backend generates
+    interview questions on demand instead)."""
     g = StateGraph(ATSState)
     g.add_node("jd_analyzer", n_jd_analyzer)
     g.add_node("resume_analyzer", n_resume_analyzer)
@@ -83,8 +86,11 @@ def build_graph():
     g.add_node("education", n_education)
     g.add_node("score", n_score)
     g.add_node("reviewer", n_reviewer)
-    g.add_node("candidate_branch", n_candidate_branch)
-    g.add_node("interviewer_branch", n_interviewer_branch)
+    if include_questions:
+        g.add_node("candidate_branch", n_candidate_branch)
+        g.add_node("interviewer_branch", n_interviewer_branch)
+        g.add_edge("candidate_branch", END)
+        g.add_edge("interviewer_branch", END)
 
     g.set_entry_point("jd_analyzer")
     g.add_edge("jd_analyzer", "resume_analyzer")
@@ -97,7 +103,10 @@ def build_graph():
     g.add_edge("evidence", "score")
     g.add_edge("education", "score")
     g.add_edge("score", "reviewer")
-    g.add_conditional_edges("reviewer", route_after_review)
-    g.add_edge("candidate_branch", END)
-    g.add_edge("interviewer_branch", END)
+
+    def route(s: ATSState) -> list[str]:
+        targets = route_after_review(s)
+        return targets if include_questions or targets == ["score"] else [END]
+
+    g.add_conditional_edges("reviewer", route)
     return g.compile()

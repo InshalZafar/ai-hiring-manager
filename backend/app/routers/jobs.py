@@ -12,13 +12,13 @@ from ..database import (
 )
 from ..models import (
     JobCreate, JobRead, JobWithStats, CandidateSummary, ApplicationRead,
-    CandidateDetail, SkillEvidence, InterviewQuestionSet, InterviewQuestionOut,
+    CandidateDetail, SkillEvidence, InterviewQuestionSet,
     BatchStatus, CandidateProgress, DashboardStats, StatusUpdate,
 )
 from ..services import storage
 from ..services.resume_processing import extract_text_from_file, unpack_zip
 from ..services.analysis import analyze_resume
-from ..services.interview_generator import get_interview_questions
+from ..services import interview_generator
 from ..logging_setup import logger
 
 router = APIRouter()
@@ -289,16 +289,27 @@ def get_candidate(candidate_id: int, db: Session = Depends(get_db)):
     )
 
 
-@router.post("/candidates/{candidate_id}/questions", response_model=InterviewQuestionSet)
-def generate_questions(candidate_id: int, db: Session = Depends(get_db)):
+def _question_state(db: Session, candidate_id: int) -> dict:
     app_entry = db.query(Application).filter(Application.candidate_id == candidate_id).first()
     if not app_entry:
         raise HTTPException(status_code=404, detail="Application not found")
-    qs = get_interview_questions(app_entry.analysis_result or {})
-    return InterviewQuestionSet(
-        interviewer_questions=[InterviewQuestionOut(**q) for q in qs["interviewer_questions"]],
-        candidate_questions=[InterviewQuestionOut(**q) for q in qs["candidate_questions"]],
-    )
+    return interview_generator.question_state(candidate_id, app_entry.analysis_result)
+
+
+@router.get("/candidates/{candidate_id}/questions", response_model=InterviewQuestionSet)
+def get_questions(candidate_id: int, db: Session = Depends(get_db)):
+    return _question_state(db, candidate_id)
+
+
+@router.post("/candidates/{candidate_id}/questions", response_model=InterviewQuestionSet)
+def generate_questions(candidate_id: int, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    """Starts generation in the background; poll the GET endpoint for the result."""
+    state = _question_state(db, candidate_id)
+    if state["status"] in ("done", "generating"):
+        return state
+    if interview_generator.try_start(candidate_id):
+        background_tasks.add_task(interview_generator.generate_and_save, candidate_id)
+    return {**state, "status": "generating", "error": None}
 
 
 @router.patch("/candidates/{candidate_id}/status")

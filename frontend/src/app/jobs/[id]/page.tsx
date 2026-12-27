@@ -31,6 +31,8 @@ export default function JobDetailPage() {
   const [dragOver, setDragOver] = useState(false);
   const [descOpen, setDescOpen] = useState(false);
   const [ollamaDown, setOllamaDown] = useState<string | null>(null);
+  // Bumped after each upload to restart polling, which stops once a batch is done.
+  const [pollRun, setPollRun] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const refreshCandidates = useCallback(() => {
@@ -58,7 +60,7 @@ export default function JobDetailPage() {
     poll();
     timer = setInterval(poll, 2500);
     return () => clearInterval(timer);
-  }, [jobId, refreshCandidates]);
+  }, [jobId, refreshCandidates, pollRun]);
 
   const handleFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -68,8 +70,7 @@ export default function JobDetailPage() {
     try {
       const res = await uploadResumes(jobId, Array.from(files));
       setUploadMsg(`Queued ${res.count} candidate${res.count === 1 ? "" : "s"} for screening.`);
-      const s = await getJobStatus(jobId);
-      setStatus(s);
+      setPollRun((n) => n + 1);
       // If nothing's moved past "queued" shortly after upload, check whether
       // Ollama is actually reachable so the reason shows up on screen.
       setTimeout(async () => {

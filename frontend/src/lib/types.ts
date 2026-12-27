@@ -91,6 +91,8 @@ export interface InterviewQuestion {
 }
 
 export interface InterviewQuestionSet {
+  status: "done" | "generating" | "failed" | "none";
+  error: string | null;
   interviewer_questions: InterviewQuestion[];
   candidate_questions: InterviewQuestion[];
 }

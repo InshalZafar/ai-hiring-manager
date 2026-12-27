@@ -64,6 +64,7 @@ export const listCandidates = (jobId: number, scope: "all" | "top5" | "top20" = 
 export const getCandidate = (id: number) => get<CandidateDetail>(`/candidates/${id}`);
 export const updateCandidateStatus = (id: number, status: string) =>
   patchJson<{ candidate_id: number; new_status: string }>(`/candidates/${id}/status`, { status });
+export const getQuestions = (id: number) => get<InterviewQuestionSet>(`/candidates/${id}/questions`);
 export const generateQuestions = (id: number) =>
   postJson<InterviewQuestionSet>(`/candidates/${id}/questions`, {});
 

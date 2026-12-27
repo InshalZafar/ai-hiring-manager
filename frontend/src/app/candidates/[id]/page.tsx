@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ChevronLeft, Phone, MessageSquare, CheckCircle2, XCircle, Sparkles, AlertTriangle } from "lucide-react";
-import { getCandidate, updateCandidateStatus, generateQuestions } from "../../../lib/api";
+import { getCandidate, updateCandidateStatus, generateQuestions, getQuestions } from "../../../lib/api";
 import type { CandidateDetail, InterviewQuestionSet, CandidateStatus } from "../../../lib/types";
 import { CANDIDATE_STATUSES } from "../../../lib/types";
 import ScoreRing from "../../../components/ScoreRing";
@@ -31,7 +31,8 @@ export default function CandidateDetailPage() {
   const [candidate, setCandidate] = useState<CandidateDetail | null>(null);
   const [notFoundYet, setNotFoundYet] = useState(false);
   const [questions, setQuestions] = useState<InterviewQuestionSet | null>(null);
-  const [loadingQuestions, setLoadingQuestions] = useState(false);
+  const [questionsError, setQuestionsError] = useState<string | null>(null);
+  const generating = questions?.status === "generating";
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
   useEffect(() => {
@@ -39,6 +40,20 @@ export default function CandidateDetailPage() {
       .then(setCandidate)
       .catch(() => setNotFoundYet(true));
   }, [candidateId]);
+
+  // Show saved questions, or pick up a generation that is already running.
+  useEffect(() => {
+    getQuestions(candidateId).then(setQuestions).catch(() => {});
+  }, [candidateId]);
+
+  // Generation takes minutes on a local model, so poll until it finishes.
+  useEffect(() => {
+    if (!generating) return;
+    const timer = setInterval(() => {
+      getQuestions(candidateId).then(setQuestions).catch(() => {}); // retried on the next tick
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [candidateId, generating]);
 
   const handleStatusChange = async (status: CandidateStatus) => {
     if (!candidate) return;
@@ -52,12 +67,11 @@ export default function CandidateDetailPage() {
   };
 
   const handleGenerateQuestions = async () => {
-    setLoadingQuestions(true);
+    setQuestionsError(null);
     try {
-      const qs = await generateQuestions(candidateId);
-      setQuestions(qs);
-    } finally {
-      setLoadingQuestions(false);
+      setQuestions(await generateQuestions(candidateId));
+    } catch (e) {
+      setQuestionsError(String(e));
     }
   };
 
@@ -206,18 +220,27 @@ export default function CandidateDetailPage() {
       <div className="border-t border-[var(--line)] pt-8">
         <div className="flex items-center justify-between mb-4">
           <h2 className="font-display text-lg font-semibold">Interview questions</h2>
-          <button
-            onClick={handleGenerateQuestions}
-            disabled={loadingQuestions}
-            className="btn-primary inline-flex items-center gap-1.5 rounded-lg text-sm font-medium px-4 py-2.5"
-          >
-            <Sparkles size={14} className={loadingQuestions ? "animate-pulse" : ""} />
-            {loadingQuestions ? "Generating…" : questions ? "Regenerate" : "Generate questions"}
-          </button>
+          {questions?.status !== "done" && (
+            <button
+              onClick={handleGenerateQuestions}
+              disabled={generating}
+              className="btn-primary inline-flex items-center gap-1.5 rounded-lg text-sm font-medium px-4 py-2.5"
+            >
+              <Sparkles size={14} className={generating ? "animate-pulse" : ""} />
+              {generating ? "Generating…" : "Generate questions"}
+            </button>
+          )}
         </div>
 
-        {grouped.length === 0 && questions && (
-          <p className="text-sm text-[var(--muted)]">No questions generated — try again in a moment.</p>
+        {generating && (
+          <p className="text-sm text-[var(--muted)]">
+            This can take several minutes on a local model. You can leave this page — the questions will be saved.
+          </p>
+        )}
+        {(questionsError || questions?.status === "failed") && (
+          <p className="text-sm text-[var(--missing)]">
+            Couldn&apos;t generate questions ({questionsError || questions?.error}). Try again.
+          </p>
         )}
 
         <div className="space-y-6">

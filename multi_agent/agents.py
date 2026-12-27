@@ -136,7 +136,14 @@ def resume_analyzer(resume_text: str) -> CandidateProfile:
     return chain.invoke({"resume": resume_text})
 
 
+def _skill_key(name: str) -> str:
+    return " ".join(name.casefold().split())
+
+
 def skills_agent(jd: JDRequirements, profile: CandidateProfile) -> SkillsResult:
+    """Returns exactly one item per JD skill. The LLM sometimes omits skills,
+    which would shrink the scoring denominator and inflate the score, so any
+    omitted skill is asked about on its own and otherwise counted as missing."""
     if TEST_MODE:
         return SkillsResult(items=[])
     prompt = ChatPromptTemplate.from_template(
@@ -145,8 +152,33 @@ def skills_agent(jd: JDRequirements, profile: CandidateProfile) -> SkillsResult:
         "JD required: {req}\nJD preferred: {pref}\nCandidate skills: {cand}\nCandidate experience/projects: {exp}"
     )
     chain = prompt | llm_extract.with_structured_output(SkillsResult)
-    return chain.invoke({"req": jd.required_skills, "pref": jd.preferred_skills,
-                          "cand": profile.skills, "exp": profile.experience + profile.projects})
+
+    def classify(required: list[str], preferred: list[str]) -> list[SkillItem]:
+        return chain.invoke({"req": required, "pref": preferred, "cand": profile.skills,
+                             "exp": profile.experience + profile.projects}).items
+
+    jd_skills = {}  # normalized name -> JD spelling, de-duplicated, in JD order
+    for skill in jd.required_skills + jd.preferred_skills:
+        if skill.strip():
+            jd_skills.setdefault(_skill_key(skill), skill.strip())
+    if not jd_skills:
+        return SkillsResult(items=[])
+
+    found = {}
+    for item in classify(jd.required_skills, jd.preferred_skills):
+        found.setdefault(_skill_key(item.skill), item)
+
+    items = []
+    for key, skill in jd_skills.items():
+        item = found.get(key)
+        if item is None:
+            # Only one skill is asked about, so the first item is its answer
+            # even if the model worded the name differently.
+            retry = classify([skill], [])
+            item = retry[0] if retry else SkillItem(
+                skill=skill, status="missing", evidence="No assessment returned; counted as missing.")
+        items.append(item.model_copy(update={"skill": skill}))
+    return SkillsResult(items=items)
 
 
 def evidence_agent(jd: JDRequirements, profile: CandidateProfile) -> EvidenceResult:

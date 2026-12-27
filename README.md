@@ -18,11 +18,10 @@ interview questions.
   each resume is screened as a FastAPI `BackgroundTasks` job, so 100 resumes
   don't block the request. `GET /jobs/{id}/status` reports progress and the
   frontend polls it.
-- **Interview questions reuse the real agents** — `interview_generator.py`
-  no longer reimplements a shallow bank/random heuristic. The graph already
-  runs `candidate_questions_agent` / `interviewer_questions_agent` during
-  screening, so the result is cached on the `Application` row and questions
-  come back instantly with no extra LLM calls.
+- **Interview questions are generated on demand** — screening stops after the
+  score is reviewed, so it stays as fast as possible. "Generate questions" on a
+  candidate runs `interviewer_questions_agent` in the background, the page polls
+  for the result, and it's saved on the `Application` row for next time.
 - **New endpoints**: `DELETE /jobs/{id}`, `GET /jobs/{id}/status`,
   `GET /dashboard`.
 - **Supabase-ready**: Postgres via `SUPABASE_DB_URL`, resume files via
