@@ -29,11 +29,10 @@ Build a tool that behaves like a real hiring workflow, not a demo:
   able to see *why* a candidate scored what they did (matched skills,
   missing skills, evidence quotes), not just a bare number.
 - It must produce something actionable beyond a ranked list: **interview
-  questions** for both the candidate and the interviewer, grounded in that
-  candidate's actual resume and gaps.
+  questions** for the interviewer, grounded in that candidate's actual
+  resume and gaps.
 - It should run **entirely free/local** by default (Ollama), while staying
-  swappable to hosted APIs (OpenRouter, Gemini) without touching agent
-  logic.
+  swappable to a hosted API (OpenRouter) without touching agent logic.
 
 ### Action
 1. **Designed the scoring pipeline as a multi-agent LangGraph workflow**
@@ -47,15 +46,17 @@ Build a tool that behaves like a real hiring workflow, not a demo:
    without it every job was silently being screened against the same demo
    JD regardless of what was entered.
 3. **Kept judgment and arithmetic separate** — skill classification,
-   evidence scoring, and question generation are LLM agents; the actual
-   score formula, gap analysis, and skill matching are plain deterministic
-   Python (`utils.py`). This keeps the final score reproducible between runs
-   instead of drifting because the LLM "feels" like giving a different
-   number each time.
-4. **Added a self-review/retry loop** — a second, stronger model checks
-   whether the assigned score is consistent with the extracted evidence and
-   can send it back for one bounded retry (max 2), catching cases where the
-   first model over- or under-scored relative to its own findings.
+   evidence scoring, and question generation are LLM agents; the
+   score formula and gap analysis are plain deterministic Python
+   (`utils.py`). The LLM never picks the final number: the same agent
+   outputs always give the same score. Every JD skill is also guaranteed to
+   be counted — if the model skips one, it is asked again about that skill,
+   and counted as missing if it still gives no answer.
+4. **Added a self-review step** — a second, stronger model checks whether
+   the assigned score is consistent with the extracted evidence and can send
+   it back once. Current limitation: the retry only re-runs the
+   deterministic formula on the same inputs, so it does not change the
+   score, and the reviewer's verdict is not shown in the UI yet.
 5. **Built bulk ZIP intake with background processing** — `unpack_zip()`
    extracts every PDF/DOCX/TXT inside a ZIP and queues each as its own
    candidate; each resume runs as a FastAPI `BackgroundTasks` job so
@@ -69,12 +70,12 @@ Build a tool that behaves like a real hiring workflow, not a demo:
    `Application` row, so opening the profile later needs no new LLM calls.
 7. **Made storage and the LLM provider both swappable via env vars, with
    zero-setup fallback** — Postgres/Supabase Storage if configured,
-   otherwise local SQLite/disk; Ollama by default, or OpenRouter/Gemini by
+   otherwise local SQLite/disk; Ollama by default, or OpenRouter by
    setting `LLM_PROVIDER` — so the project runs out of the box with nothing
    but Ollama pulled, but scales to hosted infra without code changes.
 8. **Built the frontend around one visual language** — a ScoreRing that
-   animates in on every score everywhere it appears (dashboard, job list,
-   candidate profile), Top 5 / Top 20 / All filtering on every job, and a
+   animates in for candidate scores on the dashboard, the job's ranked
+   list, and the candidate profile, Top 5 / Top 20 / All filtering on every job, and a
    drill-down from ranked list → full candidate dashboard with matched/
    missing skills and evidence quotes.
 
@@ -83,8 +84,8 @@ A working local-first hiring assistant where:
 - Creating a job with a real JD and dropping in a ZIP of 20–100 resumes
   produces a ranked, explainable shortlist without any manual screening.
 - Every score is traceable to specific evidence, not a black-box number.
-- Interview prep (for both sides) is generated for free, from the same
-  pipeline run that produced the score — no extra cost or latency.
+- Interview questions for any candidate are one click away, built from the
+  profile, skills, and evidence already saved during screening.
 - The whole thing runs for $0 on a laptop with Ollama, and can be pointed at
   Supabase + a hosted LLM with only environment variable changes for
   production use.
@@ -134,7 +135,7 @@ A concrete before/after, for anyone reviewing the diff or the commit history:
                                      └───────────┬─────────────┘
                                                   │ LLM calls
                                                   ▼
-                                Ollama (local, default)  /  OpenRouter  /  Gemini
+                                Ollama (local, default)  /  OpenRouter
 ```
 
 Storage: SQLite + local disk by default → Postgres (Supabase) + Supabase
@@ -146,26 +147,26 @@ Storage when `SUPABASE_*` env vars are set. Same code path either way.
 
 ### 1. `multi_agent/` — the screening brain
 The actual intelligence of the product. A LangGraph state machine that takes
-`{resume_text, job_description}` and produces a full scored, explained,
-interview-ready result.
+`{resume_text, job_description}` and produces a scored, explained result,
+plus interview questions when run as the full graph.
 
 | File | Role |
 |---|---|
-| `agents.py` | Every LLM agent as a Pydantic-schema LCEL chain (`prompt \| llm.with_structured_output(Schema)`). Also owns the LLM provider switch (Ollama / OpenRouter / Gemini). |
+| `agents.py` | Every LLM agent as a Pydantic-schema LCEL chain (`prompt \| llm.with_structured_output(Schema)`). Also owns the LLM provider switch (Ollama / OpenRouter). |
 | `graph.py` | The LangGraph itself — state shape (`ATSState`), node wiring, parallel branches, PASS/FAIL routing with bounded retries. |
-| `utils.py` | Everything that must be deterministic: resume parsing, the score formula, gap analysis, skill matching. Never an LLM call. |
-| `question_bank.py` | Fallback/seed question bank used when generating candidate/interviewer questions. |
-| `dashboard.py` | Original CLI dashboard rendering (Rich) — kept for local single-resume testing outside the web app. |
-| `main.py` | Standalone CLI entry point — run one resume through the pipeline without the web stack, useful for debugging agent output directly. |
+| `utils.py` | Everything that must be deterministic: resume parsing (for the CLI), the score formula, gap analysis. Never an LLM call. |
+| `question_bank.py` | Curated technical questions for 11 common skills, added to the generated ones for each skill the candidate is strong in. |
+| `dashboard.py` | Writes the CLI's per-candidate `report.txt` and `dashboard.html` files. |
+| `main.py` | Original standalone CLI (Rich). **Currently broken**: it fails on startup with an `ImportError`, because `graph.py` and `agents.py` now use package-relative imports. |
 | `workspace/` | Sample per-candidate output artifacts (dashboard.html, report.txt) generated during development/testing. |
 
 **Agent pipeline, in order:**
 1. **JD Analyzer** — extracts required/preferred skills, responsibilities, experience & education requirement from the *actual* job description passed in.
 2. **Resume Analyzer** — extracts the candidate profile (education, skills, experience, projects, certifications) — pure extraction, no judgment yet.
 3. **Skills Agent** — classifies every JD skill as strong / partial / missing against the resume, with a one-line evidence note per skill.
-4. **Evidence Agent** — scores experience, projects, and responsibility-match together (0–10 each), each with a supporting evidence quote.
+4. **Evidence Agent** — scores experience, projects, and responsibility-match together (0–10 each), with strengths, gaps, and one combined evidence note.
 5. **Education Agent** — scores degree/field/certification relevance against the JD's actual requirement (not institution prestige).
-6. **Reviewer Agent** (stronger model) — checks the score against the evidence for consistency; routes PASS → done (or on to the question agents in the full graph), or FAIL → bounded retry of scoring.
+6. **Reviewer Agent** (stronger model) — checks the score against the evidence for consistency; routes PASS → done (or on to the question agents in the full graph), or FAIL → re-runs scoring once.
 7. **Candidate Prep Agent** — turns gaps + weak evidence into a prioritized "what to study" plan. Full graph only; the web app does not run it.
 8. **Candidate Question Agent** — generates practice interview questions from the candidate's own resume and gaps. Full graph only; the web app does not run it.
 9. **Interviewer Question Agent** — generates verification questions (with expected concepts and red flags) so the interviewer can probe claimed-but-unverified experience.
@@ -188,7 +189,8 @@ multi-agent pipeline per resume.
 
 **Key endpoints:**
 - `POST /jobs` — create a job with a real title + description.
-- `POST /jobs/{id}/upload` — upload a ZIP or individual resumes; returns immediately, queues background screening.
+- `GET /jobs`, `GET /jobs/{id}` — jobs with applicant counts and their top 5 candidates.
+- `POST /jobs/{id}/resumes` — upload a ZIP or individual resumes; returns immediately, queues background screening.
 - `GET /jobs/{id}/status` — live batch progress (queued/processing/done/failed per candidate) for polling.
 - `GET /jobs/{id}/candidates?scope=top5|top20|all` — ranked candidate list.
 - `GET /candidates/{id}` — full candidate detail: score breakdown, matched/missing skills with evidence.
@@ -196,10 +198,11 @@ multi-agent pipeline per resume.
 - `PATCH /candidates/{id}/status` — move a candidate through a hiring status pipeline.
 - `DELETE /jobs/{id}` — remove a job and its candidates.
 - `GET /dashboard` — aggregate stats across all jobs.
+- `GET /health/ollama` — whether the backend can reach Ollama.
 
-Batch screening concurrency is controlled by the `MAX_CONCURRENT_SCREENINGS`
-env var (default 4) — resumes in a batch are screened in parallel up to
-this limit instead of strictly one at a time.
+Resumes in an upload are screened one at a time. The queue lives in memory,
+so restarting the backend mid-batch leaves the remaining candidates stuck in
+`queued`/`processing`; upload those resumes again.
 
 ### 3. `frontend/` — the manager-facing product
 Next.js (App Router) + TypeScript, built around one consistent visual
@@ -207,12 +210,12 @@ system rather than default component styling.
 
 | File | Role |
 |---|---|
-| `src/app/page.tsx` | Dashboard — aggregate stats across jobs (total candidates, screened, top score, etc.). |
+| `src/app/page.tsx` | Dashboard — total jobs, applicants, screened, and shortlisted, plus the top 5 candidates of each job. |
 | `src/app/jobs/page.tsx` | Job list — create/delete jobs. |
 | `src/app/jobs/[id]/page.tsx` | Job detail — drag-drop ZIP/file upload, live per-candidate screening progress, Top 5 / Top 20 / All candidate ranking, click-through to profile. |
 | `src/app/candidates/[id]/page.tsx` | Candidate profile — score breakdown, matched/missing skills with evidence quotes, status control, interview question view. |
 | `src/components/ScoreRing.tsx` | The signature UI element — an animated SVG ring (not a bar or bare number) used consistently from dashboard to candidate detail. |
-| `src/components/StatusBadge.tsx` | Hiring-status pill (e.g. screening, shortlisted, rejected, hired). |
+| `src/components/StatusBadge.tsx` | Hiring-status pill (Applied, Screened, Shortlisted, Interview, Selected, Rejected). |
 | `src/components/NavSidebar.tsx` | App navigation. |
 | `src/lib/api.ts` | Typed fetch wrappers for every backend endpoint. |
 | `src/lib/types.ts` | Shared TypeScript types mirroring the backend's Pydantic schemas. |
@@ -221,7 +224,8 @@ system rather than default component styling.
 ### 4. Root-level
 | File | Role |
 |---|---|
-| `test_resume_processing.py` | Tests for text extraction / ZIP unpacking. |
+| `test_resume_processing.py` | Manual smoke script: runs one dummy resume through the pipeline and prints the score (uses the real LLM unless `TEST_MODE=1`). |
+| `multiagent_system/project.md` | Original project spec. Describes the plan, not everything in it was built. |
 
 ---
 
@@ -231,7 +235,7 @@ system rather than default component styling.
 ```bash
 cd backend
 pip install -r requirements.txt --break-system-packages   # or use a venv
-cp .env.example .env   # fill in Supabase values, or leave unset for local SQLite
+cp .env.example .env   # fill in the SUPABASE_* values, or delete those lines for local SQLite
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -260,12 +264,13 @@ Open `http://localhost:3000`.
 Set in `backend/.env` (read by `multi_agent/agents.py`):
 ```bash
 LLM_PROVIDER=ollama          # default — free, local, no rate limits
+OLLAMA_EXTRACT_MODEL=qwen2.5:7b   # optional, this is the default
+OLLAMA_REVIEW_MODEL=qwen3:8b      # optional, this is the default
 # or
 LLM_PROVIDER=openrouter
 OPENROUTER_API_KEY=...
 OPENROUTER_MODEL=minimax/minimax-m3:free
-# or point at Gemini's free tier via an OpenAI-compatible wrapper if you
-# want faster hosted inference for demos.
+OPENROUTER_REVIEW_MODEL=...  # optional, defaults to OPENROUTER_MODEL
 ```
 
 ### Quick smoke test without a real LLM
@@ -303,10 +308,10 @@ specific job — structured extraction (Pydantic schema) across a batch of
   consistent at structured output than Llama at a comparable size.
 
 So: keep the current split (`qwen2.5:7b` / `qwen3:8b`) — don't change it by
-default. If 100-resume batches feel too slow once you're testing for real,
-the first thing to try is running extraction calls concurrently (see
-`MAX_CONCURRENT_SCREENINGS` below) rather than downgrading the model —
-that gets you more speed without losing accuracy.
+default. Speed depends heavily on hardware: on a CPU-only laptop, screening
+one short resume took about 8 minutes, and generating its interview
+questions about 4 more. For large batches, use a GPU or a hosted model
+rather than downgrading the extraction model.
 
 ---
 
