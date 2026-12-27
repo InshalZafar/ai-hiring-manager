@@ -195,13 +195,16 @@ multi-agent pipeline per resume.
 - `GET /candidates/{id}` — full candidate detail: score breakdown, matched/missing skills with evidence.
 - `POST /candidates/{id}/questions` — start generating interview questions; `GET` the same path for status and result.
 - `PATCH /candidates/{id}/status` — move a candidate through a hiring status pipeline.
-- `DELETE /jobs/{id}` — remove a job and its candidates.
+- `POST /jobs/{id}/retry` — screen every failed or interrupted candidate again.
+- `DELETE /jobs/{id}` — remove a job with its candidates, scores, questions, and resume files.
 - `GET /dashboard` — aggregate stats across all jobs.
 - `GET /health/ollama` — whether the backend can reach Ollama.
 
 Resumes in an upload are screened one at a time. The queue lives in memory,
-so restarting the backend mid-batch leaves the remaining candidates stuck in
-`queued`/`processing`; upload those resumes again.
+so if the backend restarts mid-batch the unfinished candidates are marked
+failed, and "Retry failed" on the job page screens them again. The JD is
+analyzed once per job (cached in memory), so every candidate is judged
+against the same skill list.
 
 ### 3. `frontend/` — the manager-facing product
 Next.js (App Router) + TypeScript, built around one consistent visual
@@ -308,7 +311,7 @@ specific job — structured extraction (Pydantic schema) across a batch of
 
 So: keep the current split (`qwen2.5:7b` / `qwen3:8b`) — don't change it by
 default. Speed depends heavily on hardware: on a CPU-only laptop, screening
-one short resume took about 8 minutes, and generating its interview
+one short resume took about 4–5 minutes, and generating its interview
 questions about 4 more. For large batches, use a GPU or a hosted model
 rather than downgrading the extraction model.
 

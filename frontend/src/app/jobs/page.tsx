@@ -36,7 +36,7 @@ export default function JobsPage() {
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm("Delete this job and all its candidates? This can't be undone.")) return;
+    if (!confirm("Delete this job with all its candidates, scores, questions and resume files? This can't be undone.")) return;
     setDeletingId(id);
     try {
       await deleteJob(id);

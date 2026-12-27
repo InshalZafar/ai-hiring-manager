@@ -5,10 +5,15 @@ from typing import Dict, Any
 
 from pydantic import BaseModel
 from multi_agent.graph import build_graph
+from multi_agent.agents import JDRequirements
 from ..logging_setup import logger
 
 # Build the LangGraph application once (reuse across calls/requests)
 _app = build_graph(include_questions=False)
+
+# JD text -> extracted requirements. Saves one LLM call per resume and means
+# every candidate of a job is judged against the same skill list.
+_jd_cache: Dict[str, JDRequirements] = {}
 
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
 
@@ -62,6 +67,8 @@ def analyze_resume(resume_text: str, job_description: str, label: str = "") -> D
     check_ollama_reachable()
 
     state = {"resume_text": resume_text, "job_description": job_description}
+    if job_description in _jd_cache:
+        state["jd"] = _jd_cache[job_description]
     logger.info(f"{tag}starting pipeline ({len(resume_text)} chars of resume text)")
     last_t = time.time()
     for step in _app.stream(state, stream_mode="updates"):
@@ -71,6 +78,7 @@ def analyze_resume(resume_text: str, job_description: str, label: str = "") -> D
             logger.info(f"{tag}✓ node '{node_name}' finished ({now - last_t:.1f}s)")
             last_t = now
 
+    _jd_cache[job_description] = state["jd"]
     scores = state.get("scores", {})
     logger.info(f"{tag}pipeline complete — overall {scores.get('overall')}/10 ({scores.get('recommendation')})")
 

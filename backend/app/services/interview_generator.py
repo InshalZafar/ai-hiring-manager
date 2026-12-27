@@ -74,6 +74,7 @@ def generate_and_save(candidate_id: int) -> None:
         with SessionLocal() as db:
             row = db.query(Application).filter(Application.candidate_id == candidate_id).first()
             analysis_result = dict(row.analysis_result or {}) if row else None
+            created_at = row.created_at if row else None
         if analysis_result is None:
             return
         logger.info(f"[candidate {candidate_id}] generating interview questions")
@@ -82,7 +83,8 @@ def generate_and_save(candidate_id: int) -> None:
             raise ValueError("The model returned no questions")
         with SessionLocal() as db:
             row = db.query(Application).filter(Application.candidate_id == candidate_id).first()
-            if row:  # may have been deleted meanwhile
+            # May have been deleted meanwhile, and SQLite reuses ids
+            if row and row.created_at == created_at:
                 # Reassign: SQLAlchemy doesn't notice in-place JSON changes
                 row.analysis_result = {**(row.analysis_result or {}), "interviewer_questions": {"questions": questions}}
                 db.commit()

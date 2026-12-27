@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { UploadCloud, ChevronLeft, ChevronDown, FileArchive, Loader2, CheckCircle2, XCircle, Clock, AlertTriangle } from "lucide-react";
-import { getJob, uploadResumes, getJobStatus, listCandidates, checkOllamaHealth } from "../../../lib/api";
+import { UploadCloud, ChevronLeft, ChevronDown, FileArchive, Loader2, CheckCircle2, XCircle, Clock, AlertTriangle, RotateCcw } from "lucide-react";
+import { getJob, uploadResumes, retryFailed, getJobStatus, listCandidates, checkOllamaHealth } from "../../../lib/api";
 import type { JobWithStats, BatchStatus, ApplicationRead } from "../../../lib/types";
 import ScoreRing from "../../../components/ScoreRing";
 import StatusBadge from "../../../components/StatusBadge";
@@ -33,6 +33,8 @@ export default function JobDetailPage() {
   const [ollamaDown, setOllamaDown] = useState<string | null>(null);
   // Bumped after each upload to restart polling, which stops once a batch is done.
   const [pollRun, setPollRun] = useState(0);
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const refreshCandidates = useCallback(() => {
@@ -86,6 +88,19 @@ export default function JobDetailPage() {
     } finally {
       setUploading(false);
       if (fileInput.current) fileInput.current.value = "";
+    }
+  };
+
+  const handleRetry = async () => {
+    setRetrying(true);
+    setRetryError(null);
+    try {
+      await retryFailed(jobId);
+      setPollRun((n) => n + 1);
+    } catch (e) {
+      setRetryError(`Retry failed: ${e}`);
+    } finally {
+      setRetrying(false);
     }
   };
 
@@ -201,7 +216,19 @@ export default function JobDetailPage() {
       {/* Live per-candidate processing status — visible while a batch is still running */}
       {status && status.candidates.length > 0 && (status.candidates.some((c) => c.processing_status !== "done") || !status.done) && (
         <div className="mb-8">
-          <h2 className="font-display text-sm font-semibold mb-3 text-[var(--muted)]">Screening progress</h2>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-display text-sm font-semibold text-[var(--muted)]">Screening progress</h2>
+            {status.failed > 0 && (
+              <button
+                onClick={handleRetry}
+                disabled={retrying}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--line)] px-3 py-1.5 text-xs btn-ghost hover:bg-black/5 disabled:opacity-50"
+              >
+                <RotateCcw size={12} className={retrying ? "animate-spin" : ""} /> Retry failed ({status.failed})
+              </button>
+            )}
+          </div>
+          {retryError && <p className="text-xs text-[var(--missing)] mb-3">{retryError}</p>}
           <div className="card divide-y divide-[var(--line)] overflow-hidden">
             {status.candidates.map((c) => (
               <div key={c.id} className="flex items-center gap-3 p-3 text-sm">

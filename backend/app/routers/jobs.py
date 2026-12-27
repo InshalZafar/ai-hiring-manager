@@ -1,7 +1,7 @@
 import os
 import shutil
 import tempfile
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, BackgroundTasks
 from sqlalchemy.orm import Session
@@ -64,8 +64,14 @@ def delete_job(job_id: int, db: Session = Depends(get_db)):
     job = db.query(Job).filter(Job.id == job_id).first()
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
-    db.delete(job)  # cascades to candidates + applications
+    file_refs = [c.file_path for c in job.candidates]
+    db.delete(job)  # cascades to candidates + applications (scores, questions)
     db.commit()
+    for ref in file_refs:
+        try:
+            storage.delete_file(ref)
+        except Exception as e:  # the job is gone either way; don't fail the request
+            logger.warning(f"[job {job_id}] could not delete resume file {ref}: {type(e).__name__}: {e}")
     return {"deleted": job_id}
 
 
@@ -105,7 +111,7 @@ def upload_resumes(
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
 
-    queued_candidate_ids: List[int] = []
+    queued: List[Tuple[int, str]] = []  # (candidate id, stored file)
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         for upload in files:
@@ -123,22 +129,20 @@ def upload_resumes(
                 for path in extracted_paths:
                     with open(path, "rb") as ef:
                         file_bytes = ef.read()
-                    cand_id = _queue_candidate(db, job.id, os.path.basename(path), file_bytes)
-                    queued_candidate_ids.append(cand_id)
+                    queued.append(_queue_candidate(db, job.id, os.path.basename(path), file_bytes))
             elif filename.lower().endswith((".pdf", ".docx", ".txt")):
-                cand_id = _queue_candidate(db, job.id, filename, content)
-                queued_candidate_ids.append(cand_id)
+                queued.append(_queue_candidate(db, job.id, filename, content))
             else:
                 logger.info(f"[job {job_id}] skipping unsupported file: {filename}")
 
-    logger.info(f"[job {job_id}] queued {len(queued_candidate_ids)} candidate(s) for background screening")
-    for cand_id in queued_candidate_ids:
-        background_tasks.add_task(_process_candidate, cand_id)
+    logger.info(f"[job {job_id}] queued {len(queued)} candidate(s) for background screening")
+    for cand_id, file_ref in queued:
+        background_tasks.add_task(_process_candidate, cand_id, file_ref)
 
-    return {"queued": queued_candidate_ids, "count": len(queued_candidate_ids)}
+    return {"queued": [cand_id for cand_id, _ in queued], "count": len(queued)}
 
 
-def _queue_candidate(db: Session, job_id: int, filename: str, content: bytes) -> int:
+def _queue_candidate(db: Session, job_id: int, filename: str, content: bytes) -> Tuple[int, str]:
     storage_ref = storage.save_file(filename, content)
     name = os.path.splitext(filename)[0].replace("_", " ").replace("-", " ").strip() or filename
     candidate = Candidate(
@@ -148,18 +152,64 @@ def _queue_candidate(db: Session, job_id: int, filename: str, content: bytes) ->
     db.add(candidate)
     db.commit()
     db.refresh(candidate)
-    return candidate.id
+    return candidate.id, storage_ref
 
 
-def _process_candidate(candidate_id: int):
+def mark_interrupted_candidates():
+    """Called at startup. The screening queue lives in memory, so anything still
+    queued/processing from an earlier run is dead: mark it failed so the UI
+    stops waiting and offers a retry."""
+    with SessionLocal() as db:
+        count = (
+            db.query(Candidate)
+            .filter(Candidate.processing_status.in_([ProcessingStatus.queued, ProcessingStatus.processing]))
+            .update({"processing_status": ProcessingStatus.failed,
+                     "error": "Interrupted: the backend was restarted. Retry to screen again."},
+                    synchronize_session=False)
+        )
+        db.commit()
+    if count:
+        logger.info(f"{count} candidate(s) were interrupted by a restart; use Retry on the job page")
+
+
+@router.post("/jobs/{job_id}/retry")
+def retry_failed(job_id: int, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    """Queue every failed (or interrupted) candidate of this job again."""
+    if not db.query(Job).filter(Job.id == job_id).first():
+        raise HTTPException(status_code=404, detail="Job not found")
+    failed = (
+        db.query(Candidate)
+        .filter(Candidate.job_id == job_id, Candidate.processing_status == ProcessingStatus.failed)
+        .order_by(Candidate.id)
+        .all()
+    )
+    for candidate in failed:
+        candidate.processing_status = ProcessingStatus.queued
+        candidate.error = None
+    queued = [(c.id, c.file_path) for c in failed]
+    db.commit()
+    for cand_id, file_ref in queued:
+        background_tasks.add_task(_process_candidate, cand_id, file_ref)
+    return {"queued": [cand_id for cand_id, _ in queued], "count": len(queued)}
+
+
+def _process_candidate(candidate_id: int, file_ref: str):
     """Runs in the background: extract text, run the LangGraph pipeline
     against this job's real JD, store the Application row. Logs progress to
-    the console throughout so a batch of 20-100 isn't a silent black box."""
+    the console throughout so a batch of 20-100 isn't a silent black box.
+
+    SQLite reuses the ids of deleted rows, so the candidate is always looked up
+    by id and stored file (unique per upload). Otherwise a job deleted during
+    screening could leave its result on an unrelated new candidate."""
     db = SessionLocal()
+
+    def find_candidate():
+        return db.query(Candidate).filter(Candidate.id == candidate_id, Candidate.file_path == file_ref).first()
+
     try:
-        candidate = db.query(Candidate).filter(Candidate.id == candidate_id).first()
+        candidate = find_candidate()
         if not candidate:
-            logger.warning(f"candidate {candidate_id} vanished before processing started")
+            logger.info(f"candidate {candidate_id} was deleted before screening started")
             return
         label = f"job {candidate.job_id} · {candidate.name}"
         logger.info(f"[{label}] starting")
@@ -172,10 +222,18 @@ def _process_candidate(candidate_id: int):
             local_path = storage.download_to_temp(
                 candidate.file_path, tmp_dir, os.path.basename(candidate.file_path) or "resume.txt"
             )
+            if not os.path.exists(local_path):
+                raise FileNotFoundError("The resume file no longer exists. Upload it again.")
             resume_text = extract_text_from_file(local_path)
         logger.info(f"[{label}] extracted {len(resume_text)} chars of resume text")
 
         analysis = analyze_resume(resume_text, job.description, label=label)
+
+        # Screening takes minutes; the job may have been deleted meanwhile
+        db.expire_all()
+        if not find_candidate():
+            logger.info(f"[{label}] deleted during screening, result discarded")
+            return
 
         application = Application(
             job_id=job.id, candidate_id=candidate.id,
@@ -190,8 +248,9 @@ def _process_candidate(candidate_id: int):
         db.commit()
         logger.info(f"[{label}] done — score {analysis['overall_score']}/10")
     except Exception as e:
+        db.rollback()
         logger.error(f"[candidate {candidate_id}] FAILED: {type(e).__name__}: {e}")
-        candidate = db.query(Candidate).filter(Candidate.id == candidate_id).first()
+        candidate = find_candidate()
         if candidate:
             candidate.processing_status = ProcessingStatus.failed
             candidate.error = f"{type(e).__name__}: {e}"

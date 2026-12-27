@@ -43,7 +43,9 @@ else:
     from langchain_ollama import ChatOllama
 
     llm_extract = ChatOllama(model=os.getenv("OLLAMA_EXTRACT_MODEL", "qwen2.5:7b"), temperature=0)
-    llm_review = ChatOllama(model=os.getenv("OLLAMA_REVIEW_MODEL", "qwen3:8b"), temperature=0)
+    # reasoning=False: qwen3 otherwise "thinks" first, which made this step about
+    # 5x slower on CPU without better verdicts in our checks.
+    llm_review = ChatOllama(model=os.getenv("OLLAMA_REVIEW_MODEL", "qwen3:8b"), temperature=0, reasoning=False)
 
 # ---------- Schemas ----------
 class JDRequirements(BaseModel):
@@ -212,8 +214,14 @@ def reviewer_agent(skills: SkillsResult, evidence: EvidenceResult, final_score: 
     if TEST_MODE:
         return ReviewResult(passed=True, reason="Test mode")
     prompt = ChatPromptTemplate.from_template(
-        "You are a strict QA reviewer. Check if this evaluation is internally consistent: "
-        "does the final score match the evidence below? Flag if missing-required-skills were ignored.\n\n"
+        "You are a QA reviewer of a resume screening. Decide whether the scores are supported by the evidence.\n\n"
+        "How scoring works: every score is from 0 (no match) to 10 (excellent match). The final score is a weighted "
+        "average calculated by code (skills 35%, experience 25%, projects 20%, responsibilities 15%, education 5%), and "
+        "missing skills already lower it. A candidate with some missing skills can therefore still correctly get a "
+        "medium or fairly high score.\n\n"
+        "Set passed=false only for a clear contradiction, such as a high score when the evidence shows no relevant "
+        "experience, or a low score when the evidence is strong. Otherwise set passed=true. "
+        "Give the reason in one or two short sentences.\n\n"
         "Skills: {skills}\nEvidence notes: {evidence}\nFinal score given: {score}/10"
     )
     chain = prompt | llm_review.with_structured_output(ReviewResult)

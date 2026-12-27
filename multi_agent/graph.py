@@ -26,6 +26,8 @@ class ATSState(TypedDict, total=False):
 
 # ---------- Nodes ----------
 def n_jd_analyzer(s: ATSState) -> ATSState:
+    if s.get("jd"):  # already extracted for an earlier resume of this job
+        return {"jd": s["jd"]}
     # Use the JD passed in for this job/run; fall back to the CLI's demo JD
     # only when nothing was supplied (keeps main.py's plain CLI working as-is).
     jd_text = s.get("job_description") or U.JOB_DESCRIPTION

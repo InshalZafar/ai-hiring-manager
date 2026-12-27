@@ -55,6 +55,8 @@ export const uploadResumes = (jobId: number, files: File[]) => {
   files.forEach((f) => form.append("files", f));
   return postFormData<{ queued: number[]; count: number }>(`/jobs/${jobId}/resumes`, form);
 };
+export const retryFailed = (jobId: number) =>
+  postJson<{ queued: number[]; count: number }>(`/jobs/${jobId}/retry`, {});
 export const getJobStatus = (jobId: number) => get<BatchStatus>(`/jobs/${jobId}/status`);
 export const checkOllamaHealth = () => get<{ reachable: boolean; detail?: string }>("/health/ollama");
 

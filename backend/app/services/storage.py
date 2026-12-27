@@ -45,6 +45,19 @@ def load_file(storage_ref: str) -> bytes:
         return f.read()
 
 
+def delete_file(storage_ref: str) -> None:
+    """Delete a stored resume. A file that is already gone is fine."""
+    if _client:
+        _client.storage.from_(SUPABASE_BUCKET).remove([storage_ref])
+        return
+    path = os.path.abspath(storage_ref)
+    # Never touch anything outside our own uploads folder
+    if os.path.dirname(path) != LOCAL_UPLOAD_DIR:
+        raise ValueError(f"Refusing to delete a file outside {LOCAL_UPLOAD_DIR}: {path}")
+    if os.path.exists(path):
+        os.remove(path)
+
+
 def download_to_temp(storage_ref: str, tmp_dir: str, filename: str) -> str:
     """Materialize a resume to a local temp path (needed because PyMuPDF /
     python-docx read from disk paths)."""
