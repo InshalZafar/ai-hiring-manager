@@ -1,11 +1,18 @@
 """CLI entry point. Shows JD, runs the graph, prints a dashboard-style result."""
+import os
+import sys
 import time
+
+# Make the multi_agent package importable when run directly (python main.py)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from rich.console import Console
 from rich.table import Table
 from rich.panel import Panel
-import utils as U
-from graph import build_graph
-from dashboard import save_txt_report, generate_html_dashboard
+from rich.markup import escape
+from multi_agent import utils as U
+from multi_agent.graph import build_graph
+from multi_agent.dashboard import save_txt_report, generate_html_dashboard
 
 console = Console()
 app = build_graph()
@@ -70,6 +77,8 @@ def run_analysis(resume_text: str):
 
 def print_result(r: dict):
     scores = r["scores"]
+    if not r["review"].passed:
+        console.print(Panel(escape(r["review"].reason), title="Reviewer flagged this score: double-check it", border_style="yellow"))
     console.print(Panel(f"[bold]{r['profile'].name}[/bold]\nOverall: {scores['overall']}/10  |  "
                          f"ATS: {scores['percent']}%  |  {scores['recommendation']}", title="Result", border_style="green"))
 

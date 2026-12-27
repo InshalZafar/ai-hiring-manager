@@ -1,7 +1,7 @@
 import os
 import shutil
 import tempfile
-from typing import List
+from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, BackgroundTasks
 from sqlalchemy.orm import Session
@@ -234,6 +234,14 @@ def job_status(job_id: int, db: Session = Depends(get_db)):
 
 
 # ------------------------------------------------------------- candidates
+def _review_warning(a: Application) -> Optional[str]:
+    """The reviewer agent's reason when it questioned the score, else None."""
+    review = (a.analysis_result or {}).get("review") or {}
+    if review.get("passed", True):
+        return None
+    return review.get("reason") or "The reviewer gave no reason."
+
+
 @router.get("/jobs/{job_id}/candidates", response_model=List[ApplicationRead])
 def list_candidates(job_id: int, scope: str = "all", db: Session = Depends(get_db)):
     q = (
@@ -253,6 +261,7 @@ def list_candidates(job_id: int, scope: str = "all", db: Session = Depends(get_d
             score_breakdown=a.score_breakdown,
             status=a.status.value if hasattr(a.status, "value") else a.status,
             created_at=a.created_at,
+            needs_review=_review_warning(a) is not None,
         )
         for a in apps
     ]
@@ -286,6 +295,7 @@ def get_candidate(candidate_id: int, db: Session = Depends(get_db)):
         experience=profile.get("experience", []), projects=profile.get("projects", []),
         education=profile.get("education", []),
         evidence_notes=evidence.get("evidence", "") + (("\n" + education.get("evidence", "")) if education.get("evidence") else ""),
+        review_warning=_review_warning(app_entry),
     )
 
 

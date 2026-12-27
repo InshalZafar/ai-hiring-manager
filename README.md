@@ -53,10 +53,9 @@ Build a tool that behaves like a real hiring workflow, not a demo:
    be counted — if the model skips one, it is asked again about that skill,
    and counted as missing if it still gives no answer.
 4. **Added a self-review step** — a second, stronger model checks whether
-   the assigned score is consistent with the extracted evidence and can send
-   it back once. Current limitation: the retry only re-runs the
-   deterministic formula on the same inputs, so it does not change the
-   score, and the reviewer's verdict is not shown in the UI yet.
+   the assigned score is consistent with the extracted evidence. If not, the
+   score is kept but flagged: the ranked list shows "Check score" and the
+   candidate page shows the reviewer's reason, so a human decides.
 5. **Built bulk ZIP intake with background processing** — `unpack_zip()`
    extracts every PDF/DOCX/TXT inside a ZIP and queues each as its own
    candidate; each resume runs as a FastAPI `BackgroundTasks` job so
@@ -153,11 +152,11 @@ plus interview questions when run as the full graph.
 | File | Role |
 |---|---|
 | `agents.py` | Every LLM agent as a Pydantic-schema LCEL chain (`prompt \| llm.with_structured_output(Schema)`). Also owns the LLM provider switch (Ollama / OpenRouter). |
-| `graph.py` | The LangGraph itself — state shape (`ATSState`), node wiring, parallel branches, PASS/FAIL routing with bounded retries. |
+| `graph.py` | The LangGraph itself — state shape (`ATSState`), node wiring, parallel branches. |
 | `utils.py` | Everything that must be deterministic: resume parsing (for the CLI), the score formula, gap analysis. Never an LLM call. |
 | `question_bank.py` | Curated technical questions for 11 common skills, added to the generated ones for each skill the candidate is strong in. |
 | `dashboard.py` | Writes the CLI's per-candidate `report.txt` and `dashboard.html` files. |
-| `main.py` | Original standalone CLI (Rich). **Currently broken**: it fails on startup with an `ImportError`, because `graph.py` and `agents.py` now use package-relative imports. |
+| `main.py` | Standalone CLI (Rich) — run one resume through the full graph without the web stack, against the demo JD in `utils.py`. Start it with `python main.py` inside `multi_agent/`. |
 | `workspace/` | Sample per-candidate output artifacts (dashboard.html, report.txt) generated during development/testing. |
 
 **Agent pipeline, in order:**
@@ -166,7 +165,7 @@ plus interview questions when run as the full graph.
 3. **Skills Agent** — classifies every JD skill as strong / partial / missing against the resume, with a one-line evidence note per skill.
 4. **Evidence Agent** — scores experience, projects, and responsibility-match together (0–10 each), with strengths, gaps, and one combined evidence note.
 5. **Education Agent** — scores degree/field/certification relevance against the JD's actual requirement (not institution prestige).
-6. **Reviewer Agent** (stronger model) — checks the score against the evidence for consistency; routes PASS → done (or on to the question agents in the full graph), or FAIL → re-runs scoring once.
+6. **Reviewer Agent** (stronger model) — checks the score against the evidence for consistency, and flags the score with a reason if they don't match.
 7. **Candidate Prep Agent** — turns gaps + weak evidence into a prioritized "what to study" plan. Full graph only; the web app does not run it.
 8. **Candidate Question Agent** — generates practice interview questions from the candidate's own resume and gaps. Full graph only; the web app does not run it.
 9. **Interviewer Question Agent** — generates verification questions (with expected concepts and red flags) so the interviewer can probe claimed-but-unverified experience.

@@ -262,6 +262,11 @@ export default function JobDetailPage() {
                 <div className="font-medium truncate">{c.candidate_name}</div>
                 <div className="text-xs text-[var(--muted)] mt-0.5">{c.score_breakdown.recommendation}</div>
               </div>
+              {c.needs_review && (
+                <span className="inline-flex items-center gap-1 text-xs text-[var(--partial)] shrink-0" title="The AI reviewer questioned this score. Open the candidate to see why.">
+                  <AlertTriangle size={13} /> Check score
+                </span>
+              )}
               <StatusBadge status={c.status} />
             </Link>
           ))}

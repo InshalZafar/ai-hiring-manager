@@ -1,7 +1,7 @@
  
 
 
-"""LangGraph workflow: state, nodes, parallel branches, PASS/FAIL routing."""
+"""LangGraph workflow: state, nodes, parallel branches."""
 from typing import TypedDict
 from langgraph.graph import StateGraph, END
 from . import agents as A
@@ -19,7 +19,6 @@ class ATSState(TypedDict, total=False):
     scores: dict
     gaps: dict
     review: A.ReviewResult
-    retry_count: int
     candidate_prep: A.CandidatePrep
     candidate_questions: A.QuestionSet
     interviewer_questions: A.QuestionSet
@@ -57,7 +56,9 @@ def n_score(s: ATSState) -> ATSState:
 
 def n_reviewer(s: ATSState) -> ATSState:
     review = A.reviewer_agent(s["skills"], s["evidence"], s["scores"]["overall"])
-    return {"review": review, "retry_count": s.get("retry_count", 0) + 1}
+    # A failed review doesn't loop back: scoring is deterministic, so re-running
+    # it can't change the result. The verdict is shown to the user instead.
+    return {"review": review}
 
 def n_candidate_branch(s: ATSState) -> ATSState:
     return {"candidate_prep": A.candidate_prep_agent(s["jd"], s["skills"], s["evidence"]),
@@ -65,12 +66,6 @@ def n_candidate_branch(s: ATSState) -> ATSState:
 
 def n_interviewer_branch(s: ATSState) -> ATSState:
     return {"interviewer_questions": A.interviewer_questions_agent(s["profile"], s["evidence"], s["skills"])}
-
-
-def route_after_review(s: ATSState) -> list[str]:
-    if s["review"].passed or s.get("retry_count", 0) >= 2:
-        return ["candidate_branch", "interviewer_branch"]  # run both interview branches in parallel
-    return ["score"]  # retry scoring (bounded by retry_count check above)
 
 
 # ---------- Build graph ----------
@@ -89,8 +84,13 @@ def build_graph(include_questions: bool = True):
     if include_questions:
         g.add_node("candidate_branch", n_candidate_branch)
         g.add_node("interviewer_branch", n_interviewer_branch)
+        # run both interview branches in parallel
+        g.add_edge("reviewer", "candidate_branch")
+        g.add_edge("reviewer", "interviewer_branch")
         g.add_edge("candidate_branch", END)
         g.add_edge("interviewer_branch", END)
+    else:
+        g.add_edge("reviewer", END)
 
     g.set_entry_point("jd_analyzer")
     g.add_edge("jd_analyzer", "resume_analyzer")
@@ -103,10 +103,4 @@ def build_graph(include_questions: bool = True):
     g.add_edge("evidence", "score")
     g.add_edge("education", "score")
     g.add_edge("score", "reviewer")
-
-    def route(s: ATSState) -> list[str]:
-        targets = route_after_review(s)
-        return targets if include_questions or targets == ["score"] else [END]
-
-    g.add_conditional_edges("reviewer", route)
     return g.compile()

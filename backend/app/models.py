@@ -60,6 +60,7 @@ class ApplicationRead(BaseModel):
     score_breakdown: ScoreBreakdown
     status: str
     created_at: datetime
+    needs_review: bool = False  # the reviewer agent questioned this score
 
 
 class SkillEvidence(BaseModel):
@@ -83,6 +84,7 @@ class CandidateDetail(BaseModel):
     projects: List[str]
     education: List[str]
     evidence_notes: str
+    review_warning: Optional[str] = None  # reviewer's reason, if it questioned the score
 
 
 class InterviewQuestionOut(BaseModel):

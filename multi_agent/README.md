@@ -7,7 +7,7 @@ Local agentic ATS that compares a resume against a hardcoded Job Description usi
 - Ollama running locally with these models pulled:
   - `ollama pull qwen2.5:7b` (extraction agents)
   - `ollama pull qwen3:8b` (reviewer agent)
-- `pip install -r requirements.txt`
+- `pip install -r ../backend/requirements.txt`
 
 ## Run
 ```
@@ -20,7 +20,7 @@ Choose option 1 and give a path to a `.pdf`, `.docx`, or `.txt` resume.
 | File | Purpose |
 |---|---|
 | `agents.py` | All LLM agents (Pydantic schemas + LCEL chains: `prompt \| llm.with_structured_output(Schema)`) |
-| `graph.py` | LangGraph state + node wiring + PASS/FAIL routing + parallel branches |
+| `graph.py` | LangGraph state + node wiring + parallel branches |
 | `utils.py` | Non-LLM code: resume parsing, deterministic scoring formula, gap analysis, hardcoded JD |
 | `main.py` | CLI (Rich) — shows JD, runs graph, prints candidate + interviewer dashboards |
 
@@ -30,7 +30,7 @@ Choose option 1 and give a path to a `.pdf`, `.docx`, or `.txt` resume.
 3. **Skills Agent** — classifies every JD skill as strong / partial / missing against the resume, with a one-line evidence note per skill.
 4. **Evidence Agent** — scores experience, projects, and responsibility-match together (0–10 each) with evidence — merged into one agent to save a round trip, since all three are "does resume evidence support the JD claim."
 5. **Education Agent** — scores degree/field/cert relevance against the JD requirement (not institution prestige).
-6. **Reviewer Agent** — a second, stronger model (`qwen3:8b`) checks whether the score is consistent with the evidence; routes PASS → interview stage, or FAIL → retry scoring (capped at 2 retries).
+6. **Reviewer Agent** — a second, stronger model (`qwen3:8b`) checks whether the score is consistent with the evidence, and flags the score with a reason if not.
 7. **Candidate Prep Agent** — turns skill gaps + weak evidence into a prioritized "what to study" plan (high/medium priority + topics to revise).
 8. **Candidate Question Agent** — generates practice interview questions from the candidate's own resume content and gaps.
 9. **Interviewer Question Agent** — generates verification questions for the interviewer, each with expected concepts and red flags, to test whether claimed experience is genuine.

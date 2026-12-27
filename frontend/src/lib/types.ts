@@ -53,6 +53,7 @@ export interface ApplicationRead {
   job_id: number;
   candidate_id: number;
   candidate_name: string;
+  needs_review: boolean;
   overall_score: number;
   score_breakdown: ScoreBreakdown;
   status: CandidateStatus;
@@ -80,6 +81,7 @@ export interface CandidateDetail {
   projects: string[];
   education: string[];
   evidence_notes: string;
+  review_warning: string | null;
 }
 
 export interface InterviewQuestion {

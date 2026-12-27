@@ -152,6 +152,18 @@ export default function CandidateDetailPage() {
         </div>
       </div>
 
+      {candidate.review_warning && (
+        <div className="mb-8 rounded-xl border border-[var(--partial)]/30 bg-[var(--partial-soft)] p-4 flex gap-3">
+          <AlertTriangle size={18} className="text-[var(--partial)] shrink-0 mt-0.5" />
+          <div className="text-sm">
+            <p className="font-medium text-[var(--partial)]">Double-check this score</p>
+            <p className="text-[var(--muted)] mt-1">
+              The AI reviewer thinks it may not match the evidence: {candidate.review_warning}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Score breakdown */}
       <div className="grid grid-cols-5 gap-3 mb-10">
         {BREAKDOWN_LABELS.map(({ key, label }) => (
