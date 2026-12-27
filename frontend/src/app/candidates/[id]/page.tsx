@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ChevronLeft, Phone, MessageSquare, CheckCircle2, XCircle, Sparkles, AlertTriangle } from "lucide-react";
+import { ChevronLeft, CheckCircle2, XCircle, Sparkles, AlertTriangle } from "lucide-react";
 import { getCandidate, updateCandidateStatus, generateQuestions, getQuestions } from "../../../lib/api";
 import type { CandidateDetail, InterviewQuestionSet, CandidateStatus } from "../../../lib/types";
 import { CANDIDATE_STATUSES } from "../../../lib/types";
@@ -132,24 +132,6 @@ export default function CandidateDetailPage() {
             </select>
           </div>
         </div>
-
-        <div className="flex gap-2 mt-5 pt-5 border-t border-[var(--line)]">
-          <button
-            disabled
-            title="Hook up an email/SMS provider later — the candidate's status and score are ready to drive it"
-            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--line)] px-3 py-1.5 text-xs text-[var(--muted)] cursor-not-allowed"
-          >
-            <Phone size={12} /> Call candidate
-          </button>
-          <button
-            disabled
-            title="Hook up an email/SMS provider later — the candidate's status and score are ready to drive it"
-            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--line)] px-3 py-1.5 text-xs text-[var(--muted)] cursor-not-allowed"
-          >
-            <MessageSquare size={12} /> Message candidate
-          </button>
-          <span className="self-center text-[11px] text-[var(--muted)]">Not wired up yet</span>
-        </div>
       </div>
 
       {candidate.review_warning && (
@@ -174,6 +156,27 @@ export default function CandidateDetailPage() {
         ))}
       </div>
 
+      {/* Strengths and gaps */}
+      {(candidate.strengths.length > 0 || candidate.gaps.length > 0) && (
+        <div className="grid md:grid-cols-2 gap-6 mb-10">
+          {[
+            { title: "Strengths", items: candidate.strengths },
+            { title: "Gaps", items: candidate.gaps },
+          ].map(({ title, items }) => (
+            <div key={title} className="card p-4">
+              <h2 className="font-display text-sm font-semibold mb-2">{title}</h2>
+              {items.length === 0 ? (
+                <p className="text-xs text-[var(--muted)]">None noted.</p>
+              ) : (
+                <ul className="space-y-1.5 text-xs text-[var(--muted)] list-disc pl-4">
+                  {items.map((item, i) => <li key={i}>{item}</li>)}
+                </ul>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Skills with evidence */}
       <div className="grid md:grid-cols-2 gap-6 mb-10">
         <div>
@@ -184,7 +187,7 @@ export default function CandidateDetailPage() {
             {candidate.matched_skills.length === 0 && <p className="text-xs text-[var(--muted)]">None found.</p>}
             {candidate.matched_skills.map((s) => (
               <div key={s.skill} className="card p-3 border-l-[3px]" style={{ borderLeftColor: "var(--strong)" }}>
-                <div className="text-sm font-medium">{s.skill}</div>
+                <div className="text-sm font-medium">{s.skill}{s.preferred && <span className="text-xs text-[var(--muted)]"> (preferred)</span>}</div>
                 <div className="text-xs text-[var(--muted)] mt-1 italic">&ldquo;{s.evidence}&rdquo;</div>
               </div>
             ))}
@@ -198,7 +201,7 @@ export default function CandidateDetailPage() {
             {candidate.missing_skills.length === 0 && <p className="text-xs text-[var(--muted)]">None — strong across the board.</p>}
             {candidate.missing_skills.map((s) => (
               <div key={s.skill} className="card p-3 border-l-[3px]" style={{ borderLeftColor: "var(--missing)" }}>
-                <div className="text-sm font-medium">{s.skill} <span className="text-xs text-[var(--muted)]">({s.status})</span></div>
+                <div className="text-sm font-medium">{s.skill} <span className="text-xs text-[var(--muted)]">({s.status}{s.preferred && ", preferred"})</span></div>
                 {s.evidence && <div className="text-xs text-[var(--muted)] mt-1 italic">&ldquo;{s.evidence}&rdquo;</div>}
               </div>
             ))}

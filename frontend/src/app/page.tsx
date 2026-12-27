@@ -2,16 +2,14 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Users, ScanSearch, Star, ArrowUpRight, ArrowRight } from "lucide-react";
+import { Users, ScanSearch, Star, ArrowUpRight, ArrowRight, type LucideIcon } from "lucide-react";
 import { getDashboard } from "../lib/api";
 import type { DashboardStats } from "../lib/types";
 import ScoreRing from "../components/ScoreRing";
 
-const STAT_ICONS = [Users, ScanSearch, Star, ArrowUpRight] as const;
-
 function StatCard({
   label, value, icon: Icon, accent,
-}: { label: string; value: number; icon: (typeof STAT_ICONS)[number]; accent?: boolean }) {
+}: { label: string; value: number; icon: LucideIcon; accent?: boolean }) {
   return (
     <div className="card p-5">
       <div className="flex items-center justify-between mb-3">

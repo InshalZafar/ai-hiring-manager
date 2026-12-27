@@ -67,6 +67,7 @@ class SkillEvidence(BaseModel):
     skill: str
     status: str  # strong | partial | missing
     evidence: str
+    preferred: bool = False  # nice to have, counts half in the score
 
 
 class CandidateDetail(BaseModel):

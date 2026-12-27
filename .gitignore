@@ -24,8 +24,7 @@ backend/*.db
 # ---- uploaded / generated data (never commit real resumes) ----
 backend/uploads/
 backend/storage/
-multi_agent/workspace/*.pdf
-multi_agent/workspace/*.docx
+multi_agent/workspace/
 *.zip
 
 # ---- logs ----

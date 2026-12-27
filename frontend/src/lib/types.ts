@@ -64,6 +64,7 @@ export interface SkillEvidence {
   skill: string;
   status: "strong" | "partial" | "missing";
   evidence: string;
+  preferred: boolean;
 }
 
 export interface CandidateDetail {

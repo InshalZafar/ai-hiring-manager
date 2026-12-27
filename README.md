@@ -51,7 +51,8 @@ Build a tool that behaves like a real hiring workflow, not a demo:
    (`utils.py`). The LLM never picks the final number: the same agent
    outputs always give the same score. Every JD skill is also guaranteed to
    be counted — if the model skips one, it is asked again about that skill,
-   and counted as missing if it still gives no answer.
+   and counted as missing if it still gives no answer. Preferred skills
+   count half as much as required ones.
 4. **Added a self-review step** — a second, stronger model checks whether
    the assigned score is consistent with the extracted evidence. If not, the
    score is kept but flagged: the ranked list shows "Check score" and the
@@ -157,7 +158,7 @@ plus interview questions when run as the full graph.
 | `question_bank.py` | Curated technical questions for 11 common skills, added to the generated ones for each skill the candidate is strong in. |
 | `dashboard.py` | Writes the CLI's per-candidate `report.txt` and `dashboard.html` files. |
 | `main.py` | Standalone CLI (Rich) — run one resume through the full graph without the web stack, against the demo JD in `utils.py`. Start it with `python main.py` inside `multi_agent/`. |
-| `workspace/` | Sample per-candidate output artifacts (dashboard.html, report.txt) generated during development/testing. |
+| `workspace/` | Where the CLI saves each report (created on first run, not committed). |
 
 **Agent pipeline, in order:**
 1. **JD Analyzer** — extracts required/preferred skills, responsibilities, experience & education requirement from the *actual* job description passed in.
@@ -199,6 +200,9 @@ multi-agent pipeline per resume.
 - `DELETE /jobs/{id}` — remove a job with its candidates, scores, questions, and resume files.
 - `GET /dashboard` — aggregate stats across all jobs.
 - `GET /health/ollama` — whether the backend can reach Ollama.
+
+Resumes with no readable text (such as scanned PDFs) or too long for the
+model are marked failed with the reason instead of getting a made-up score.
 
 Resumes in an upload are screened one at a time. The queue lives in memory,
 so if the backend restarts mid-batch the unfinished candidates are marked
@@ -268,6 +272,7 @@ Set in `backend/.env` (read by `multi_agent/agents.py`):
 LLM_PROVIDER=ollama          # default — free, local, no rate limits
 OLLAMA_EXTRACT_MODEL=qwen2.5:7b   # optional, this is the default
 OLLAMA_REVIEW_MODEL=qwen3:8b      # optional, this is the default
+OLLAMA_NUM_CTX=8192               # optional; raise it for very long resumes (uses more RAM)
 # or
 LLM_PROVIDER=openrouter
 OPENROUTER_API_KEY=...

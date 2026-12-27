@@ -2,25 +2,18 @@ import os
 import zipfile
 from typing import List
 
-import fitz  # PyMuPDF
-import docx
-
+from multi_agent.agents import MAX_RESUME_CHARS
+from multi_agent.utils import check_resume_text, parse_resume
 from .analysis import analyze_resume
 
 SUPPORTED_EXTS = (".pdf", ".docx", ".txt")
 
 
 def extract_text_from_file(path: str) -> str:
-    ext = path.lower()
-    if ext.endswith(".pdf"):
-        doc = fitz.open(path)
-        return "\n".join(page.get_text() for page in doc)
-    if ext.endswith(".docx"):
-        d = docx.Document(path)
-        return "\n".join(p.text for p in d.paragraphs)
-    if ext.endswith(".txt"):
-        return open(path, encoding="utf-8", errors="ignore").read()
-    raise ValueError(f"Unsupported file type: {path}")
+    """Raises ResumeError if the file has no usable text or is too long."""
+    text = parse_resume(path)
+    check_resume_text(text, MAX_RESUME_CHARS)
+    return text
 
 
 def unpack_zip(zip_path: str, dest_dir: str) -> List[str]:

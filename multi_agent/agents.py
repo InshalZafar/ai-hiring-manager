@@ -4,6 +4,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 from typing import Literal
 from .question_bank import bank_questions_for
+from .utils import skill_key
 
 # Enable deterministic test mode to bypass LLM calls.
 TEST_MODE = os.getenv("TEST_MODE", "0") == "1"
@@ -13,6 +14,7 @@ TEST_MODE = os.getenv("TEST_MODE", "0") == "1"
 # LLM_PROVIDER=openrouter — calls OpenRouter's OpenAI-compatible API instead,
 # useful when you don't have Ollama running or want a hosted free-tier model.
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "ollama").lower()
+MAX_RESUME_CHARS = None  # hosted models have large context windows
 
 if LLM_PROVIDER == "openrouter":
     from langchain_openai import ChatOpenAI
@@ -42,10 +44,17 @@ if LLM_PROVIDER == "openrouter":
 else:
     from langchain_ollama import ChatOllama
 
-    llm_extract = ChatOllama(model=os.getenv("OLLAMA_EXTRACT_MODEL", "qwen2.5:7b"), temperature=0)
+    # Ollama silently cuts off input beyond num_ctx, and its usual default (4096
+    # tokens) is too small for a long resume plus the extracted profile.
+    NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "8192"))
+    # About 4 characters per token, leaving over half the window for the output
+    MAX_RESUME_CHARS = int(NUM_CTX * 1.7)
+
+    llm_extract = ChatOllama(model=os.getenv("OLLAMA_EXTRACT_MODEL", "qwen2.5:7b"), temperature=0, num_ctx=NUM_CTX)
     # reasoning=False: qwen3 otherwise "thinks" first, which made this step about
     # 5x slower on CPU without better verdicts in our checks.
-    llm_review = ChatOllama(model=os.getenv("OLLAMA_REVIEW_MODEL", "qwen3:8b"), temperature=0, reasoning=False)
+    llm_review = ChatOllama(model=os.getenv("OLLAMA_REVIEW_MODEL", "qwen3:8b"), temperature=0, reasoning=False,
+                            num_ctx=NUM_CTX)
 
 # ---------- Schemas ----------
 class JDRequirements(BaseModel):
@@ -138,10 +147,6 @@ def resume_analyzer(resume_text: str) -> CandidateProfile:
     return chain.invoke({"resume": resume_text})
 
 
-def _skill_key(name: str) -> str:
-    return " ".join(name.casefold().split())
-
-
 def skills_agent(jd: JDRequirements, profile: CandidateProfile) -> SkillsResult:
     """Returns exactly one item per JD skill. The LLM sometimes omits skills,
     which would shrink the scoring denominator and inflate the score, so any
@@ -162,13 +167,13 @@ def skills_agent(jd: JDRequirements, profile: CandidateProfile) -> SkillsResult:
     jd_skills = {}  # normalized name -> JD spelling, de-duplicated, in JD order
     for skill in jd.required_skills + jd.preferred_skills:
         if skill.strip():
-            jd_skills.setdefault(_skill_key(skill), skill.strip())
+            jd_skills.setdefault(skill_key(skill), skill.strip())
     if not jd_skills:
         return SkillsResult(items=[])
 
     found = {}
     for item in classify(jd.required_skills, jd.preferred_skills):
-        found.setdefault(_skill_key(item.skill), item)
+        found.setdefault(skill_key(item.skill), item)
 
     items = []
     for key, skill in jd_skills.items():

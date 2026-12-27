@@ -15,6 +15,7 @@ from ..models import (
     CandidateDetail, SkillEvidence, InterviewQuestionSet,
     BatchStatus, CandidateProgress, DashboardStats, StatusUpdate,
 )
+from multi_agent import utils as U
 from ..services import storage
 from ..services.resume_processing import extract_text_from_file, unpack_zip
 from ..services.analysis import analyze_resume
@@ -223,7 +224,7 @@ def _process_candidate(candidate_id: int, file_ref: str):
                 candidate.file_path, tmp_dir, os.path.basename(candidate.file_path) or "resume.txt"
             )
             if not os.path.exists(local_path):
-                raise FileNotFoundError("The resume file no longer exists. Upload it again.")
+                raise U.ResumeError("The resume file no longer exists. Upload it again.")
             resume_text = extract_text_from_file(local_path)
         logger.info(f"[{label}] extracted {len(resume_text)} chars of resume text")
 
@@ -243,6 +244,9 @@ def _process_candidate(candidate_id: int, file_ref: str):
             status=CandidateStatus.Applied,
         )
         db.add(application)
+        # Until now the name was just the file name
+        extracted_name = (analysis["result"].get("profile") or {}).get("name") or ""
+        candidate.name = U.name_from_resume(extracted_name, resume_text) or candidate.name
         candidate.processing_status = ProcessingStatus.done
         candidate.error = None
         db.commit()
@@ -253,7 +257,7 @@ def _process_candidate(candidate_id: int, file_ref: str):
         candidate = find_candidate()
         if candidate:
             candidate.processing_status = ProcessingStatus.failed
-            candidate.error = f"{type(e).__name__}: {e}"
+            candidate.error = str(e) if isinstance(e, U.ResumeError) else f"{type(e).__name__}: {e}"
             db.commit()
     finally:
         db.close()
@@ -342,8 +346,14 @@ def get_candidate(candidate_id: int, db: Session = Depends(get_db)):
     evidence = result.get("evidence", {})
     education = result.get("education", {})
 
-    matched = [SkillEvidence(**i) for i in skills_items if i.get("status") == "strong"]
-    missing = [SkillEvidence(**i) for i in skills_items if i.get("status") in ("partial", "missing")]
+    jd = result.get("jd", {})
+    preferred = U.preferred_only(jd.get("required_skills", []), jd.get("preferred_skills", []))
+
+    def skill_evidence(item: dict) -> SkillEvidence:
+        return SkillEvidence(**item, preferred=U.skill_key(item["skill"]) in preferred)
+
+    matched = [skill_evidence(i) for i in skills_items if i.get("status") == "strong"]
+    missing = [skill_evidence(i) for i in skills_items if i.get("status") in ("partial", "missing")]
 
     return CandidateDetail(
         id=candidate.id, name=candidate.name, file_path=candidate.file_path,

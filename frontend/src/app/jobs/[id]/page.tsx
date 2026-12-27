@@ -50,7 +50,6 @@ export default function JobDetailPage() {
   }, [refreshCandidates]);
 
   useEffect(() => {
-    let timer: ReturnType<typeof setInterval>;
     const poll = async () => {
       const s = await getJobStatus(jobId);
       setStatus(s);
@@ -59,8 +58,8 @@ export default function JobDetailPage() {
       refreshCandidates();
       getJob(jobId).then(setJob);
     };
+    const timer = setInterval(poll, 2500);
     poll();
-    timer = setInterval(poll, 2500);
     return () => clearInterval(timer);
   }, [jobId, refreshCandidates, pollRun]);
 

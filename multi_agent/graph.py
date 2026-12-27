@@ -46,7 +46,8 @@ def n_education(s: ATSState) -> ATSState:
     return {"education": A.education_agent(s["jd"], s["profile"])}
 
 def n_score(s: ATSState) -> ATSState:
-    skills_score = U.skills_subscore(s["skills"].items)
+    preferred = U.preferred_only(s["jd"].required_skills, s["jd"].preferred_skills)
+    skills_score = U.skills_subscore(s["skills"].items, preferred)
     scores = U.final_score(skills_score, s["evidence"].experience_score, s["evidence"].project_score,
                             s["evidence"].responsibility_score, s["education"].score)
     scores["skills"] = skills_score
